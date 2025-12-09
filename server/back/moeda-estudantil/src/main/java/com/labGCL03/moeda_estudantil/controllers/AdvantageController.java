@@ -31,6 +31,46 @@ public class AdvantageController {
 
     private final AdvantageService advantageService;
 
+    /**
+     * Converte uma lista de vantagens para DTOs, filtrando por disponibilidade.
+     * 
+     * @param advantages Lista de vantagens a ser convertida
+     * @param showQuantity Se true, mostra quantidade disponível (para empresas)
+     * @param filterAvailable Se true, filtra apenas vantagens disponíveis (para alunos)
+     * @return Lista de DTOs convertidos e filtrados
+     */
+    private List<AdvantageResponseDTO> convertToResponseList(
+            List<Advantage> advantages, 
+            boolean showQuantity, 
+            boolean filterAvailable) {
+        return advantages.stream()
+            .filter(adv -> !filterAvailable || adv.isAvailable())
+            .map(adv -> new AdvantageResponseDTO(adv, true, showQuantity))
+            .collect(Collectors.toList());
+    }
+
+    /**
+     * Converte uma lista de vantagens para DTOs no formato para alunos.
+     * Filtra apenas vantagens disponíveis e não mostra quantidade.
+     * 
+     * @param advantages Lista de vantagens a ser convertida
+     * @return Lista de DTOs no formato para alunos
+     */
+    private List<AdvantageResponseDTO> convertToStudentResponseList(List<Advantage> advantages) {
+        return convertToResponseList(advantages, false, true);
+    }
+
+    /**
+     * Converte uma lista de vantagens para DTOs no formato para empresas.
+     * Mostra todas as vantagens (incluindo esgotadas) com quantidade disponível.
+     * 
+     * @param advantages Lista de vantagens a ser convertida
+     * @return Lista de DTOs no formato para empresas
+     */
+    private List<AdvantageResponseDTO> convertToCompanyResponseList(List<Advantage> advantages) {
+        return convertToResponseList(advantages, true, false);
+    }
+
     @Operation(
             summary = "Listar todas as vantagens",
             description = "Retorna uma lista com todas as vantagens cadastradas no sistema. Alunos podem acessar (sem ver quantidade disponível)."
@@ -45,12 +85,7 @@ public class AdvantageController {
     @GetMapping
     public ResponseEntity<List<AdvantageResponseDTO>> getAllAdvantages() {
         List<Advantage> advantages = advantageService.findAll();
-        // Filtra apenas vantagens disponíveis para alunos
-        List<AdvantageResponseDTO> response = advantages.stream()
-            .filter(Advantage::isAvailable)
-            .map(adv -> new AdvantageResponseDTO(adv, false, false)) // Não mostra quantidade para alunos
-            .collect(Collectors.toList());
-        
+        List<AdvantageResponseDTO> response = convertToStudentResponseList(advantages);
         return ResponseEntity.ok(response);
     }
 
@@ -91,13 +126,10 @@ public class AdvantageController {
             @Parameter(description = "Se true, mostra quantidade disponível (apenas para empresas)") 
             @RequestParam(defaultValue = "false") boolean showQuantity) {
         List<Advantage> advantages = advantageService.findByCompanyId(companyId);
-        List<AdvantageResponseDTO> response = advantages.stream()
-            // Se showQuantity=true (empresa), mostra todas (incluindo esgotadas)
-            // Se showQuantity=false (aluno), mostra apenas disponíveis
-            .filter(adv -> showQuantity || adv.isAvailable())
-            .map(adv -> new AdvantageResponseDTO(adv, true, showQuantity))
-            .collect(Collectors.toList());
-        
+        // Se showQuantity=true (empresa), mostra todas; se false (aluno), apenas disponíveis
+        List<AdvantageResponseDTO> response = showQuantity 
+            ? convertToCompanyResponseList(advantages)
+            : convertToStudentResponseList(advantages);
         return ResponseEntity.ok(response);
     }
 
@@ -117,11 +149,7 @@ public class AdvantageController {
             @Parameter(description = "Custo máximo em moedas", example = "100") 
             @PathVariable Integer maxCost) {
         List<Advantage> advantages = advantageService.findAdvantagesWithinBudget(maxCost);
-        List<AdvantageResponseDTO> response = advantages.stream()
-            .filter(Advantage::isAvailable)
-            .map(adv -> new AdvantageResponseDTO(adv, false, false))
-            .collect(Collectors.toList());
-        
+        List<AdvantageResponseDTO> response = convertToStudentResponseList(advantages);
         return ResponseEntity.ok(response);
     }
 
@@ -141,11 +169,7 @@ public class AdvantageController {
             @Parameter(description = "Texto para busca no nome", example = "desconto") 
             @RequestParam String name) {
         List<Advantage> advantages = advantageService.searchByName(name);
-        List<AdvantageResponseDTO> response = advantages.stream()
-            .filter(Advantage::isAvailable)
-            .map(adv -> new AdvantageResponseDTO(adv, false, false))
-            .collect(Collectors.toList());
-        
+        List<AdvantageResponseDTO> response = convertToStudentResponseList(advantages);
         return ResponseEntity.ok(response);
     }
 
